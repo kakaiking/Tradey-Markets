@@ -129,14 +129,14 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -20, scale: 0.95 }}
               transition={{ type: "spring", stiffness: 300, damping: 25 }}
-              className={`pointer-events-auto w-full flex items-start gap-3.5 p-4 rounded-2xl border backdrop-blur-xl shadow-2xl ${
+              className={`pointer-events-auto w-full flex items-start gap-3.5 p-4 rounded-2xl border shadow-2xl ${
                 snackbar.type === "success"
-                  ? "bg-[#0c1612]/95 border-emerald-500/30 text-white shadow-emerald-950/20"
+                  ? "bg-[#0c1612] border-emerald-500/30 text-white shadow-emerald-950/20"
                   : snackbar.type === "error"
-                  ? "bg-[#180d0d]/95 border-red-500/30 text-white shadow-red-950/20"
+                  ? "bg-[#180d0d] border-red-500/30 text-white shadow-red-950/20"
                   : snackbar.type === "warning"
-                  ? "bg-[#18140d]/95 border-amber-500/30 text-white shadow-amber-950/20"
-                  : "bg-[#0d1318]/95 border-sky-500/30 text-white shadow-sky-950/20"
+                  ? "bg-[#18140d] border-amber-500/30 text-white shadow-amber-950/20"
+                  : "bg-[#0d1318] border-sky-500/30 text-white shadow-sky-950/20"
               }`}
             >
               {/* Type Indicator Line */}
@@ -195,7 +195,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
               onClick={() => {
                 if (!isConfirming) setConfirmState((prev) => ({ ...prev, show: false }));
               }}
-              className="absolute inset-0 bg-black/75 backdrop-blur-md"
+              className="absolute inset-0 bg-black/75"
             />
 
             {/* Modal Container */}

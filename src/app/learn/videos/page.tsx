@@ -1,10 +1,17 @@
-import { VideosFeedClient } from "@/components/VideosFeedClient";
+import { Suspense } from "react";
+import { VideosFeedLazy } from "@/components/VideosFeedLazy";
+import { VideosFeedSkeleton } from "@/components/VideosFeedSkeleton";
 import { loadVideoLessonContent } from "@/lib/videoLessonContent";
 
-export const dynamic = "force-dynamic";
-
-export default async function VideosPage() {
+async function VideosFeed() {
     const lessonContentBySlug = await loadVideoLessonContent();
+    return <VideosFeedLazy lessonContentBySlug={lessonContentBySlug} />;
+}
 
-    return <VideosFeedClient lessonContentBySlug={lessonContentBySlug} />;
+export default function VideosPage() {
+    return (
+        <Suspense fallback={<VideosFeedSkeleton />}>
+            <VideosFeed />
+        </Suspense>
+    );
 }

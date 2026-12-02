@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import type { MouseEvent, ReactNode } from "react";
-import { cachedJson, invalidateClientCache } from "@/lib/clientCache";
+import type { ReactNode } from "react";
+import { useSession } from "@/lib/sessionContext";
 
 type AuthGateLinkProps = {
     href: string;
@@ -12,29 +11,17 @@ type AuthGateLinkProps = {
 };
 
 export function AuthGateLink({ href, className, children }: AuthGateLinkProps) {
-    const router = useRouter();
+    const { signedIn, ready } = useSession();
 
-    async function onClick(event: MouseEvent<HTMLAnchorElement>) {
-        event.preventDefault();
-        try {
-            invalidateClientCache("auth-me");
-            const data = await cachedJson<{ user: unknown } | null>(
-                "auth-me",
-                "/api/auth/me",
-                120_000
-            );
-            if (data?.user) {
-                router.push(href);
-                return;
-            }
-        } catch {
-            /* treat as logged out */
-        }
-        router.push(`/account/signin?next=${encodeURIComponent(href)}`);
-    }
+    // Before session is ready, keep the destination href so SSR/hydration match.
+    // Once ready and logged out, point at sign-in (prefetchable, no await).
+    const targetHref =
+        ready && !signedIn
+            ? `/account/signin?next=${encodeURIComponent(href)}`
+            : href;
 
     return (
-        <Link href={href} className={className} onClick={onClick}>
+        <Link href={targetHref} className={className}>
             {children}
         </Link>
     );

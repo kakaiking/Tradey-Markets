@@ -39,7 +39,7 @@ export const VideoModal: React.FC<VideoModalProps> = ({ isOpen, onClose, video }
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         onClick={onClose}
-                        className="absolute inset-0 bg-[color-mix(in_srgb,var(--ink)_50%,transparent)] backdrop-blur-sm"
+                        className="absolute inset-0 bg-[color-mix(in_srgb,var(--ink)_60%,transparent)]"
                     />
 
                     {/* Modal Content */}

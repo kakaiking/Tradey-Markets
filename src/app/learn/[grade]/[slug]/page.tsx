@@ -11,8 +11,6 @@ import {
 } from "@/lib/curriculumChapters";
 import { getSeedLessonBySlug, getSeedLessonRefs } from "@/lib/lessonFallback";
 
-export const dynamic = "force-dynamic";
-
 type PageProps = {
     params: Promise<{ grade: string; slug: string }>;
 };

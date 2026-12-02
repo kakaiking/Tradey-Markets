@@ -1,15 +1,48 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import dynamic from "next/dynamic";
 import { motion, AnimatePresence } from "framer-motion";
-import { Play, Volume2, VolumeX, Loader2 } from "lucide-react";
+import { Compass, Play, Volume2, VolumeX, Loader2 } from "lucide-react";
 import { tradingVideos } from "@/lib/data";
 import { BackButton } from "@/components/layout/BackButton";
-import {
-    VideoLessonSheet,
-    type DescriptionLevel,
-} from "@/components/VideoLessonSheet";
+import type { DescriptionLevel } from "@/components/VideoLessonSheet";
 import type { VideoLessonContentMap } from "@/lib/videoLessonContent";
+
+const VideoLessonSheet = dynamic(
+    () =>
+        import("@/components/VideoLessonSheet").then((m) => m.VideoLessonSheet),
+    { ssr: false }
+);
+
+const LearnExploreDrawer = dynamic(
+    () =>
+        import("@/components/LearnExploreDrawer").then(
+            (m) => m.LearnExploreDrawer
+        ),
+    { ssr: false }
+);
+
+function LearnExploreToggle({
+    onClick,
+    className = "",
+}: {
+    onClick: () => void;
+    className?: string;
+}) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            className={["history-back history-back--on-media", className]
+                .filter(Boolean)
+                .join(" ")}
+            aria-label="Explore lessons"
+        >
+            <Compass size={24} strokeWidth={2.25} aria-hidden />
+        </button>
+    );
+}
 
 type VideosFeedClientProps = {
     lessonContentBySlug: VideoLessonContentMap;
@@ -46,6 +79,9 @@ export function VideosFeedClient({
     const [descriptionVideoId, setDescriptionVideoId] = useState<string | null>(
         null
     );
+    const [exploreOpen, setExploreOpen] = useState(false);
+    /** Gate YouTube until after first paint so the route feels interactive ASAP. */
+    const [mediaReady, setMediaReady] = useState(false);
 
     const [commentsStore, setCommentsStore] = useState<
         Record<
@@ -147,6 +183,25 @@ export function VideosFeedClient({
         isMutedRef.current = isMuted;
     }, [isMuted]);
 
+    useEffect(() => {
+        let cancelled = false;
+        const enable = () => {
+            if (!cancelled) setMediaReady(true);
+        };
+        const idleId =
+            typeof window !== "undefined" && "requestIdleCallback" in window
+                ? window.requestIdleCallback(enable, { timeout: 350 })
+                : null;
+        const timeoutId = window.setTimeout(enable, 32);
+        return () => {
+            cancelled = true;
+            if (idleId != null && "cancelIdleCallback" in window) {
+                window.cancelIdleCallback(idleId);
+            }
+            window.clearTimeout(timeoutId);
+        };
+    }, []);
+
     const sheetOpen = descriptionLevel > 0 && descriptionVideoId !== null;
     sheetOpenRef.current = sheetOpen;
     const activeDescriptionVideo = tradingVideos.find(
@@ -189,14 +244,52 @@ export function VideosFeedClient({
         }
     }, [descriptionLevel, activeVideoId, readyVideos]);
 
+    const closeLessonSheet = () => {
+        sheetOpenRef.current = false;
+        setDescriptionLevel(0);
+        setDescriptionVideoId(null);
+    };
+
     const openLessonSheet = (videoId: string) => {
+        // Only one panel at a time — dismiss explore before opening the sheet.
+        setExploreOpen(false);
         // Set synchronously so IntersectionObserver ignores the pane resize.
         sheetOpenRef.current = true;
         setDescriptionVideoId(videoId);
         setDescriptionLevel(1);
     };
 
+    const openExplore = () => {
+        // Only one panel at a time — dismiss the lesson sheet first.
+        closeLessonSheet();
+        setExploreOpen(true);
+    };
+
+    const handleExploreOpenChange = (open: boolean) => {
+        if (open) {
+            closeLessonSheet();
+        }
+        setExploreOpen(open);
+    };
+
+    const jumpToVideo = (videoId: string) => {
+        closeLessonSheet();
+        setExploreOpen(false);
+        setActiveVideoId(videoId);
+
+        // Wait a frame so closed-sheet layout is applied before scrolling.
+        requestAnimationFrame(() => {
+            const card = containerRef.current?.querySelector(
+                `[data-video-id="${videoId}"]`
+            );
+            card?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+    };
+
     const handleLevelChange = (level: DescriptionLevel) => {
+        if (level > 0) {
+            setExploreOpen(false);
+        }
         sheetOpenRef.current = level > 0;
         setDescriptionLevel(level);
         if (level === 0) {
@@ -265,9 +358,9 @@ export function VideosFeedClient({
         setFailedVideos((prev) => ({ ...prev, [id]: true }));
     };
 
-    // Preload the IFrame API as soon as the feed mounts so the first clip
-    // does not spend its whole budget waiting on the script tag.
+    // Load the IFrame API after first paint so navigation stays under 1s.
     useEffect(() => {
+        if (!mediaReady) return;
         const win = window as unknown as {
             YT?: { Player?: unknown };
             onYouTubeIframeAPIReady?: () => void;
@@ -279,15 +372,15 @@ export function VideosFeedClient({
         script.async = true;
         script.src = "https://www.youtube.com/iframe_api";
         script.onerror = () => {
-            // Leave a flag so mount logic can surface a real failure.
             (
                 window as unknown as { __ytApiLoadFailed?: boolean }
             ).__ytApiLoadFailed = true;
         };
         document.body.appendChild(script);
-    }, []);
+    }, [mediaReady]);
 
     useEffect(() => {
+        if (!mediaReady) return;
         if (!activeVideoId || failedVideos[activeVideoId]) return;
 
         const video = tradingVideos.find((item) => item.id === activeVideoId);
@@ -425,7 +518,7 @@ export function VideosFeedClient({
         // softFailEmbed closes over embedHost/embedAttempt intentionally.
         // Do NOT depend on descriptionLevel — sheet open/close must not remount the player.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [activeVideoId, failedVideos, embedAttempt, embedHost]);
+    }, [mediaReady, activeVideoId, failedVideos, embedAttempt, embedHost]);
 
     const retryEmbed = (id: string) => {
         const win = window as unknown as {
@@ -534,6 +627,10 @@ export function VideosFeedClient({
             <BackButton
                 fallbackHref="/"
                 className="history-back--on-media absolute top-[max(0.75rem,env(safe-area-inset-top))] left-2 z-30"
+            />
+            <LearnExploreToggle
+                onClick={openExplore}
+                className="absolute top-[max(0.75rem,env(safe-area-inset-top))] right-2 z-30"
             />
 
             <div className={videoPaneClass}>
@@ -669,7 +766,7 @@ export function VideosFeedClient({
                                                     }}
                                                     className="pointer-events-auto flex flex-col items-center"
                                                 >
-                                                    <div className="p-3 rounded-full bg-black/40 text-white backdrop-blur-sm">
+                                                    <div className="p-3 rounded-full bg-black/70 text-white">
                                                         {!isMuted ? (
                                                             <Volume2
                                                                 size={20}
@@ -699,34 +796,29 @@ export function VideosFeedClient({
                                 </div>
 
                                 {!sheetOpen && (
-                                    <>
-                                        <div className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/50 via-black/15 to-transparent pointer-events-none z-10" />
-
-                                        <div className="absolute left-4 right-4 bottom-[4.75rem] z-20 text-center pointer-events-auto">
-                                            <h4 className="font-display font-bold text-white text-[15px] leading-snug mb-1 drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]">
+                                    <div className="absolute inset-x-0 bottom-0 z-20 pointer-events-auto">
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                openLessonSheet(video.id)
+                                            }
+                                            className="w-full rounded-t-[28px] bg-[var(--raised)] px-5 pt-3 pb-[var(--dock-h)] text-center"
+                                            aria-label="Open lesson"
+                                        >
+                                            <span
+                                                className="mx-auto mb-3 block h-1.5 w-10 rounded-full bg-[var(--muted)]"
+                                                aria-hidden
+                                            />
+                                            <h4 className="font-display text-[17px] font-bold leading-snug text-[var(--ink)]">
                                                 {video.title}
                                             </h4>
                                             {video.description ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        openLessonSheet(
-                                                            video.id
-                                                        )
-                                                    }
-                                                    className="mx-auto flex max-w-2xl items-baseline justify-center gap-1.5 text-center mb-2.5 font-reading text-white text-[13px] leading-snug drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]"
-                                                    aria-label="Open lesson"
-                                                >
-                                                    <span className="min-w-0 truncate">
-                                                        {video.description}
-                                                    </span>
-                                                    <span className="shrink-0 text-white/65 font-semibold">
-                                                        Read more
-                                                    </span>
-                                                </button>
+                                                <p className="mx-auto mt-1.5 max-w-2xl truncate font-reading text-[13px] leading-snug text-[var(--muted)]">
+                                                    {video.description}
+                                                </p>
                                             ) : null}
-                                        </div>
-                                    </>
+                                        </button>
+                                    </div>
                                 )}
 
                                 {activeHearts[video.id]?.map((heart) => (
@@ -784,6 +876,13 @@ export function VideosFeedClient({
                     />
                 ) : null}
             </AnimatePresence>
+
+            <LearnExploreDrawer
+                open={exploreOpen}
+                onOpenChange={handleExploreOpenChange}
+                activeVideoId={activeVideoId}
+                onSelectLesson={jumpToVideo}
+            />
 
             {showToast && (
                 <div className="absolute top-16 left-1/2 -translate-x-1/2 snackbar snackbar-ok text-xs font-extrabold z-50 flex items-center gap-1">

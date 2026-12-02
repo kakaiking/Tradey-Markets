@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { tradingVideos } from "@/lib/data";
 import { getSeedLessonBySlug } from "@/lib/lessonFallback";
@@ -5,6 +6,7 @@ import {
     getQuestionCardsForLesson,
     type QuestionCard,
 } from "@/lib/questionCardsData";
+import { CATALOG_TAG } from "@/lib/catalogCache";
 
 export type VideoLessonSection = {
     title: string;
@@ -59,7 +61,7 @@ function flattenParagraphs(sections: VideoLessonSection[]): string[] {
     });
 }
 
-export async function loadVideoLessonContent(): Promise<VideoLessonContentMap> {
+async function loadVideoLessonContentUncached(): Promise<VideoLessonContentMap> {
     const slugs = [
         ...new Set(
             tradingVideos
@@ -139,3 +141,9 @@ export async function loadVideoLessonContent(): Promise<VideoLessonContentMap> {
 
     return map;
 }
+
+export const loadVideoLessonContent = unstable_cache(
+    loadVideoLessonContentUncached,
+    ["video-lesson-content"],
+    { revalidate: 120, tags: [CATALOG_TAG] }
+);

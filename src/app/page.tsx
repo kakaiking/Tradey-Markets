@@ -1,5 +1,6 @@
 import { BrandLogo } from "@/components/BrandLogo";
-import { HomeExplore } from "@/components/HomeExplore";
+// import { HomeExplore } from "@/components/HomeExplore"; // Quick actions — restore when needed
+import { HomeNewsFeed } from "@/components/HomeNewsFeed";
 import { CourseHero } from "@/components/CourseHero";
 import { getCoursesForRequest } from "@/lib/nextCourse";
 
@@ -14,7 +15,8 @@ export default async function HomePage() {
 
             <CourseHero courses={courses} />
 
-            <HomeExplore />
+            {/* <HomeExplore /> */}
+            <HomeNewsFeed />
         </div>
     );
 }

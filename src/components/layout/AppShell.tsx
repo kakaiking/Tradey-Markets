@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { BrandLogo } from "@/components/BrandLogo";
-import { cachedJson, invalidateClientCache } from "@/lib/clientCache";
+import { SessionProvider, useSession } from "@/lib/sessionContext";
 
 type ShellMode = "school" | "admin" | "auth" | "bare";
 
@@ -34,6 +34,15 @@ function isMeActive(pathname: string) {
         pathname.startsWith("/account") ||
         pathname.startsWith("/achievements")
     );
+}
+
+function normalizePath(path: string) {
+    if (!path || path === "/") return "/";
+    return path.endsWith("/") ? path.slice(0, -1) : path;
+}
+
+function pathsMatch(a: string, b: string) {
+    return normalizePath(a) === normalizePath(b);
 }
 
 function HouseIcon() {
@@ -101,56 +110,72 @@ const schoolLinks: {
     icon: () => ReactNode;
 }[] = [
     { href: "/", label: "Home", match: isHomeActive, icon: HouseIcon },
-    { href: "/learn/videos", label: "Learn", match: isLearnActive, icon: BookIcon },
-    { href: "/me", label: "Me", match: isMeActive, icon: UserIcon },
+    { href: "/learn/videos/", label: "Learn", match: isLearnActive, icon: BookIcon },
+    { href: "/me/", label: "Me", match: isMeActive, icon: UserIcon },
 ];
 
 const adminLinks = [
-    { href: "/admin", label: "Dash", exact: true },
-    { href: "/admin/lessons", label: "Lessons" },
-    { href: "/admin/events", label: "Events" },
-    { href: "/admin/users", label: "Users" },
-    { href: "/admin/videos", label: "Videos" },
-    { href: "/admin/settings", label: "Settings" },
+    { href: "/admin/", label: "Dash", exact: true },
+    { href: "/admin/lessons/", label: "Lessons" },
+    { href: "/admin/events/", label: "Events" },
+    { href: "/admin/users/", label: "Users" },
+    { href: "/admin/videos/", label: "Videos" },
+    { href: "/admin/settings/", label: "Settings" },
 ];
 
 function adminCurrent(pathname: string, href: string, exact?: boolean) {
-    if (exact) return pathname === href || pathname === `${href}/`;
-    return pathname === href || pathname.startsWith(`${href}/`);
+    if (exact) return pathsMatch(pathname, href) || pathsMatch(pathname, "/admin");
+    return pathname === href || pathname.startsWith(href) || pathname.startsWith(normalizePath(href));
 }
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+function AppShellInner({ children }: { children: React.ReactNode }) {
     const pathname = usePathname() || "/";
     const mode = resolveMode(pathname);
     const onHome = pathname === "/" || pathname === "";
     const onReels = pathname.startsWith("/learn/videos");
     const wide = pathname.startsWith("/admin");
-    const [signedIn, setSignedIn] = useState(false);
+    const { signedIn } = useSession();
+    const [pendingHref, setPendingHref] = useState<string | null>(null);
 
     useEffect(() => {
-        let active = true;
-        async function loadSession() {
-            try {
-                invalidateClientCache("auth-me");
-                const data = await cachedJson<{ user: unknown } | null>(
-                    "auth-me",
-                    "/api/auth/me",
-                    120_000
-                );
-                if (active) setSignedIn(Boolean(data?.user));
-            } catch {
-                if (active) setSignedIn(false);
-            }
-        }
-        void loadSession();
+        setPendingHref(null);
+    }, [pathname]);
+
+    // Warm the Learn route after Home settles so the dock click is cached.
+    useEffect(() => {
+        if (!onHome) return;
+        const idle =
+            typeof window !== "undefined" && "requestIdleCallback" in window
+                ? window.requestIdleCallback(
+                      () => {
+                          void fetch("/learn/videos/", {
+                              method: "GET",
+                              credentials: "same-origin",
+                              headers: { RSC: "1" },
+                          }).catch(() => undefined);
+                      },
+                      { timeout: 2000 }
+                  )
+                : null;
+        const t = window.setTimeout(() => {
+            void import("@/components/VideosFeedClient").catch(() => undefined);
+        }, 800);
         return () => {
-            active = false;
+            if (idle != null && "cancelIdleCallback" in window) {
+                window.cancelIdleCallback(idle);
+            }
+            window.clearTimeout(t);
         };
-    }, []);
+    }, [onHome]);
 
     const visibleSchoolLinks = schoolLinks.filter(
-        (link) => link.href !== "/me" || signedIn
+        (link) => link.href !== "/me/" || signedIn
     );
+
+    function markPending(href: string) {
+        if (pathsMatch(href, pathname) || (href === "/" && onHome)) return;
+        setPendingHref(href);
+    }
 
     if (mode === "bare") {
         return (
@@ -186,7 +211,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </a>
                 <header className="site-header">
                     <div className="wrap">
-                        <Link href="/admin" className="brand">
+                        <Link href="/admin/" className="brand">
                             <BrandLogo href={null} size="sm" />
                             <span className="brand-mark">Admin</span>
                         </Link>
@@ -195,6 +220,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                                 <Link
                                     key={link.href}
                                     href={link.href}
+                                    onClick={() => markPending(link.href)}
+                                    data-pending={
+                                        pendingHref && pathsMatch(pendingHref, link.href)
+                                            ? "true"
+                                            : undefined
+                                    }
                                     aria-current={
                                         adminCurrent(pathname, link.href, link.exact)
                                             ? "page"
@@ -219,6 +250,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         <Link
                             key={link.href}
                             href={link.href}
+                            onClick={() => markPending(link.href)}
+                            data-pending={
+                                pendingHref && pathsMatch(pendingHref, link.href)
+                                    ? "true"
+                                    : undefined
+                            }
                             aria-current={
                                 adminCurrent(pathname, link.href, link.exact) ? "page" : undefined
                             }
@@ -233,7 +270,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
     return (
         <div
-            className={`app-shell${onHome ? " app-shell--home" : ""}${onReels ? " app-shell--reels" : ""}`}
+            className={`app-shell${onHome ? " app-shell--home" : ""}${onReels || (pendingHref?.startsWith("/learn/videos") ?? false) ? " app-shell--reels" : ""}`}
         >
             <a className="skip" href="#main">
                 Skip to main content
@@ -263,11 +300,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
                 {visibleSchoolLinks.map((link) => {
                     const Icon = link.icon;
+                    const isCurrent = link.match(pathname);
+                    const isPending =
+                        Boolean(pendingHref) &&
+                        (link.match(pendingHref!) || pathsMatch(pendingHref!, link.href));
                     return (
                         <Link
                             key={link.href}
                             href={link.href}
-                            aria-current={link.match(pathname) ? "page" : undefined}
+                            onClick={() => markPending(link.href)}
+                            data-pending={isPending ? "true" : undefined}
+                            aria-current={isCurrent ? "page" : undefined}
                         >
                             <Icon />
                             {link.label}
@@ -276,5 +319,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 })}
             </nav>
         </div>
+    );
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+    return (
+        <SessionProvider>
+            <AppShellInner>{children}</AppShellInner>
+        </SessionProvider>
     );
 }

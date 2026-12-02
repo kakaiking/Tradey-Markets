@@ -35,7 +35,7 @@ export function LearnSidebar({ isCollapsed, onToggle }: { isCollapsed: boolean; 
         <aside
             className={`fixed left-0 top-0 bottom-0 z-30 flex transition-all duration-300 ease-in-out border-r border-white/10 ${
                 isCollapsed ? "w-16" : "w-72"
-            } bg-[#0a0f0d]/95 backdrop-blur-xl shadow-2x-l`}
+            } bg-[#0a0f0d] shadow-2xl`}
         >
             <div className={`flex flex-col w-full h-full ${isCollapsed ? "p-2 pt-6" : "p-4 pt-6"}`}>
                 <div

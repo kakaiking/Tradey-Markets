@@ -38,7 +38,7 @@ export function DynamicIsland() {
                     stiffness: 260,
                     damping: 20,
                 }}
-                className="pointer-events-auto relative overflow-visible select-none rounded-full px-4 py-2 flex items-center justify-center gap-3 bg-[#0a0f0d]/75 backdrop-blur-2xl border border-white/10 shadow-[0_25px_50px_-12px_rgba(0,0,0,0.85)]"
+                className="pointer-events-auto relative overflow-visible select-none rounded-full px-4 py-2 flex items-center justify-center gap-3 bg-[#0a0f0d] border border-white/10 shadow-[0_25px_50px_-12px_rgba(0,0,0,0.85)]"
                 style={{
                     backgroundImage: "linear-gradient(to bottom, rgba(255,255,255,0.06), transparent)",
                 }}

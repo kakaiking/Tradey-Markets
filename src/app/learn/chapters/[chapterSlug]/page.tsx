@@ -11,8 +11,6 @@ import {
     type LessonRef,
 } from "@/lib/curriculumChapters";
 
-export const dynamic = "force-dynamic";
-
 type PageProps = {
     params: Promise<{ chapterSlug: string }>;
 };

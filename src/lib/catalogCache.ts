@@ -99,6 +99,30 @@ export const getCachedLessonsWithTeasers = unstable_cache(
     { revalidate: 120, tags: [CATALOG_TAG] }
 );
 
+export const getCachedQuestionCardTree = unstable_cache(
+    async () => {
+        if (!prisma) return [];
+        return prisma.grade.findMany({
+            include: {
+                lessons: {
+                    include: {
+                        sections: {
+                            include: {
+                                questionCards: true,
+                            },
+                            orderBy: { order: "asc" },
+                        },
+                    },
+                    orderBy: { createdAt: "asc" },
+                },
+            },
+            orderBy: { createdAt: "asc" },
+        });
+    },
+    ["public-question-card-tree"],
+    { revalidate: 120, tags: [CATALOG_TAG] }
+);
+
 export function invalidateCatalog() {
     revalidateTag(CATALOG_TAG, "max");
 }

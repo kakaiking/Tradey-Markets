@@ -94,9 +94,9 @@ export function VideoLessonSheet({
             animate={{ height: sheetHeight }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ type: "spring", damping: 28, stiffness: 260 }}
-            className="absolute inset-x-0 bottom-0 z-40 flex flex-col overflow-hidden rounded-t-[var(--radius)] border-t border-[var(--line)] bg-[var(--raised)] shadow-[var(--card-shadow)] pointer-events-auto"
+            className="absolute inset-x-0 bottom-0 z-40 flex flex-col overflow-hidden rounded-t-[28px] bg-[var(--raised)] pointer-events-auto"
         >
-            <div className="shrink-0 flex items-center gap-2 px-3 py-2.5 border-b border-[var(--line)]">
+            <div className="shrink-0 flex items-center gap-2 px-3 pt-3 pb-2.5 border-b border-[var(--line)]">
                 {onShare ? (
                     <button
                         type="button"
@@ -105,7 +105,7 @@ export function VideoLessonSheet({
                             e.stopPropagation();
                             onShare();
                         }}
-                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] transition-colors hover:bg-[var(--sunken)]"
+                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--sunken)] text-[var(--ink)] transition-colors hover:bg-[color-mix(in_srgb,var(--ink)_8%,var(--sunken))]"
                         aria-label="Share lesson"
                     >
                         <Share2 size={14} strokeWidth={2.5} />
@@ -139,7 +139,7 @@ export function VideoLessonSheet({
                     className="flex min-w-0 flex-1 flex-col items-center justify-center py-1 cursor-grab active:cursor-grabbing touch-none select-none"
                 >
                     <div
-                        className="w-10 h-1.5 rounded-full bg-[var(--muted)]/70"
+                        className="w-10 h-1.5 rounded-full bg-[var(--muted)]"
                         aria-hidden
                     />
                 </motion.div>
@@ -151,14 +151,14 @@ export function VideoLessonSheet({
                         e.stopPropagation();
                         onLevelChange(0);
                     }}
-                    className="close-x shrink-0"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--sunken)] text-[var(--ink)] transition-colors hover:bg-[color-mix(in_srgb,var(--ink)_8%,var(--sunken))]"
                     aria-label="Close lesson"
                 >
                     <X size={16} strokeWidth={3} />
                 </button>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 scrollbar-thin">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-4 pb-[calc(1rem+var(--dock-h))] scrollbar-thin bg-[var(--raised)]">
                 <section className="text-left mb-6">
                     <h3 className="font-display text-lg font-bold text-[var(--ink)] mb-3 leading-snug text-center">
                         {lessonTitle || title}
@@ -175,7 +175,7 @@ export function VideoLessonSheet({
                                     {section.paragraphs.map((paragraph, pi) => (
                                         <p
                                             key={`lesson-sec-${si}-p-${pi}`}
-                                            className="text-[var(--ink)] text-sm leading-relaxed font-reading"
+                                            className="text-[var(--ink)]/85 text-sm leading-relaxed font-reading"
                                         >
                                             {paragraph}
                                         </p>
@@ -188,7 +188,7 @@ export function VideoLessonSheet({
                             {bodyParagraphs.map((paragraph, i) => (
                                 <p
                                     key={`lesson-p-${i}`}
-                                    className="text-[var(--ink)] text-sm leading-relaxed font-reading"
+                                    className="text-[var(--ink)]/85 text-sm leading-relaxed font-reading"
                                 >
                                     {paragraph}
                                 </p>
@@ -207,7 +207,7 @@ export function VideoLessonSheet({
                     </section>
                 )}
 
-                <section className="mb-2 border-t-2 border-[var(--line)] pt-4">
+                <section className="mb-2 border-t border-[var(--line)] pt-4">
                     <h4 className="font-display text-sm font-bold text-[var(--ink)] mb-3">
                         Comments ({comments.length})
                     </h4>
@@ -223,10 +223,10 @@ export function VideoLessonSheet({
                                     key={c.id}
                                     className="flex gap-3 text-left"
                                 >
-                                    <div className="w-8 h-8 rounded-full bg-[var(--sunken)] border border-[var(--ink)] flex items-center justify-center font-bold text-xs text-[var(--ink)] shrink-0">
+                                    <div className="w-8 h-8 rounded-full bg-[var(--sunken)] border border-[var(--line)] flex items-center justify-center font-bold text-xs text-[var(--ink)] shrink-0">
                                         {c.user.charAt(0)}
                                     </div>
-                                    <div className="flex-1 bg-[var(--paper)] border border-[var(--line)] rounded-[var(--radius-sm)] p-3">
+                                    <div className="flex-1 bg-[var(--sunken)] border border-[var(--line)] rounded-xl p-3">
                                         <div className="flex items-center justify-between mb-1">
                                             <span className="font-bold text-xs text-[var(--ink)]">
                                                 {c.user}
@@ -253,18 +253,18 @@ export function VideoLessonSheet({
                                 onAddComment(text);
                                 setCommentText("");
                             }}
-                            className="flex items-center gap-2 rounded-[var(--radius-sm)] border border-[var(--line)] bg-[var(--paper)] p-2"
+                            className="flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--sunken)] p-2"
                         >
                             <input
                                 type="text"
                                 value={commentText}
                                 onChange={(e) => setCommentText(e.target.value)}
                                 placeholder="Add an expert comment..."
-                                className="flex-1 bg-[var(--raised)] hover:bg-[var(--highlighter)] focus:bg-[var(--raised)] text-[var(--ink)] rounded-lg px-3 py-2 text-xs md:text-sm border border-[var(--line)] outline-none focus:border-[var(--chalk)] transition-all font-medium"
+                                className="flex-1 bg-[var(--paper)] text-[var(--ink)] rounded-lg px-3 py-2 text-xs md:text-sm border border-[var(--line)] outline-none focus:border-[var(--chalk)] transition-all font-medium placeholder:text-[var(--muted)]"
                             />
                             <button
                                 type="submit"
-                                className="p-2 bg-[var(--highlighter)] hover:brightness-95 text-[var(--ink)] rounded-lg transition-all border border-[var(--line)]"
+                                className="p-2 bg-[var(--highlighter)] hover:brightness-95 text-[var(--on-highlighter)] rounded-lg transition-all"
                                 aria-label="Post comment"
                             >
                                 <Send size={14} />

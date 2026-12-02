@@ -33,7 +33,8 @@ export function LessonAdvanceLink({
         try {
             await completeLesson({ gradeId, lessonSlug });
             router.push(href);
-            router.refresh();
+            // Refresh in the background so navigation paint isn't blocked.
+            void Promise.resolve().then(() => router.refresh());
         } catch {
             router.push(href);
         } finally {

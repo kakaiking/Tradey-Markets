@@ -182,7 +182,7 @@ export function Navbar() {
 
     return (
         <>
-            <nav className="fixed top-0 left-0 right-0 z-[100] bg-white/90 backdrop-blur-xl border-b border-black/8">
+            <nav className="fixed top-0 left-0 right-0 z-[100] bg-white border-b border-black/8">
                 <div className="max-w-7xl mx-auto px-4 flex items-center justify-between h-16">
                     <BrandLogo href="/" size="md" priority />
 
@@ -377,7 +377,7 @@ export function Navbar() {
             {open && (
                 <>
                     <div
-                        className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[200] animate-in fade-in transition-all"
+                        className="fixed inset-0 bg-black/50 z-[200] animate-in fade-in transition-all"
                         onClick={() => setOpen(false)}
                     />
                     <div className="fixed top-0 right-0 h-full w-80 bg-white border-l border-black/10 z-[210] p-6 overflow-y-auto animate-in slide-in-from-right shadow-2xl">

@@ -1,34 +1,145 @@
 "use client";
-import { useState, useEffect } from "react";
-import { Globe, Users, Info, Clock } from "lucide-react";
-import { calendarEvents } from "@/lib/data";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Globe, Users, Clock, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { PageHead } from "@/components/layout/PageHead";
+import type { EconomicEvent } from "@/lib/economicCalendar";
 
 const currencies = ["All", "USD", "EUR", "GBP", "JPY", "AUD", "CAD", "CHF", "NZD"];
-const impacts = ["All", "high", "medium", "low"];
-const dateFilters = ["Today", "Tomorrow", "This Week", "Next Week"];
+const impacts = ["All", "high", "medium", "low"] as const;
+const dateFilters = ["Today", "Tomorrow", "This Week", "Next Week"] as const;
 
-const allEvents = [
-    ...calendarEvents,
-    { id: 6, time: "09:00", currency: "GBP", event: "Industrial Production m/m", impact: "medium", forecast: "0.2%", previous: "-0.1%", actual: "" },
-    { id: 7, time: "10:30", currency: "EUR", event: "German CPI m/m", impact: "high", forecast: "0.3%", previous: "0.4%", actual: "" },
-    { id: 8, time: "13:00", currency: "USD", event: "30-Year Bond Auction", impact: "low", forecast: "—", previous: "4.68|2.4", actual: "" },
-];
-
-const impactDot: Record<string, string> = {
-    high: "var(--pencil)",
-    medium: "var(--highlighter)",
-    low: "var(--chalk)",
+const dateFilterShort: Record<(typeof dateFilters)[number], string> = {
+    Today: "Today",
+    Tomorrow: "Tom",
+    "This Week": "Week",
+    "Next Week": "Next",
 };
 
-const flagMap: Record<string, string> = { USD: "🇺🇸", EUR: "🇪🇺", GBP: "🇬🇧", JPY: "🇯🇵", AUD: "🇦🇺", CAD: "🇨🇦", CHF: "🇨🇭", NZD: "🇳🇿" };
+const flagMap: Record<string, string> = {
+    USD: "🇺🇸",
+    EUR: "🇪🇺",
+    GBP: "🇬🇧",
+    JPY: "🇯🇵",
+    AUD: "🇦🇺",
+    CAD: "🇨🇦",
+    CHF: "🇨🇭",
+    NZD: "🇳🇿",
+    CNY: "🇨🇳",
+};
+
+type DateFilter = (typeof dateFilters)[number];
+
+function startOfLocalDay(date: Date) {
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function addDays(date: Date, days: number) {
+    const next = new Date(date);
+    next.setDate(next.getDate() + days);
+    return next;
+}
+
+function matchesDateFilter(ts: number, filter: DateFilter) {
+    if (!ts) return false;
+    const eventDate = new Date(ts * 1000);
+    const today = startOfLocalDay(new Date());
+    const tomorrow = addDays(today, 1);
+    const weekEnd = addDays(today, 7);
+    const nextWeekEnd = addDays(today, 14);
+
+    if (filter === "Today") {
+        return eventDate >= today && eventDate < tomorrow;
+    }
+    if (filter === "Tomorrow") {
+        return eventDate >= tomorrow && eventDate < addDays(tomorrow, 1);
+    }
+    if (filter === "This Week") {
+        return eventDate >= today && eventDate < weekEnd;
+    }
+    return eventDate >= weekEnd && eventDate < nextWeekEnd;
+}
+
+function eventDate(iso: string, ts: number) {
+    const date = iso ? new Date(iso) : new Date(ts * 1000);
+    if (Number.isNaN(date.getTime())) return null;
+    return date;
+}
+
+function formatEventClock(iso: string, ts: number) {
+    const date = eventDate(iso, ts);
+    if (!date) return "—";
+    return date.toLocaleTimeString("en-US", {
+        hour: "numeric",
+        minute: "2-digit",
+    });
+}
+
+function formatEventDay(iso: string, ts: number) {
+    const date = eventDate(iso, ts);
+    if (!date) return "";
+    return date.toLocaleDateString("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+    });
+}
+
+function impactBadgeClass(impact: string) {
+    if (impact === "high") return "calendar-impact is-high";
+    if (impact === "medium") return "calendar-impact is-medium";
+    if (impact === "holiday") return "calendar-impact is-holiday";
+    return "calendar-impact is-low";
+}
+
+function impactLabel(impact: string) {
+    if (impact === "high") return "High";
+    if (impact === "medium") return "Med";
+    if (impact === "low") return "Low";
+    if (impact === "holiday") return "Holiday";
+    return impact;
+}
 
 export default function CalendarPage() {
     const [view, setView] = useState<"economic" | "community">("economic");
     const [activeCurrency, setActiveCurrency] = useState("All");
-    const [activeImpact, setActiveImpact] = useState("All");
-    const [activeDateFilter, setActiveDateFilter] = useState("Today");
+    const [activeImpact, setActiveImpact] = useState<(typeof impacts)[number]>("All");
+    const [activeDateFilter, setActiveDateFilter] = useState<DateFilter>("Today");
     const [communityEvents, setCommunityEvents] = useState<any[]>([]);
+    const [events, setEvents] = useState<EconomicEvent[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+    const [filtersOpen, setFiltersOpen] = useState(false);
+
+    const loadEconomicCalendar = useCallback(async (isRefresh = false) => {
+        if (isRefresh) setRefreshing(true);
+        else setLoading(true);
+        setError(null);
+
+        try {
+            const response = await fetch(`/api/calendar/economic/?days=14&impact=high,medium,low`, {
+                cache: "no-store",
+            });
+            if (!response.ok) {
+                throw new Error("Could not load live calendar");
+            }
+            const data = await response.json();
+            setEvents(data.events || []);
+            setUpdatedAt(data.generatedAt || data.serverTime || new Date().toISOString());
+        } catch (err) {
+            console.error(err);
+            setError("Live calendar is unavailable right now. Try refresh.");
+        } finally {
+            setLoading(false);
+            setRefreshing(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadEconomicCalendar();
+    }, [loadEconomicCalendar]);
 
     useEffect(() => {
         const fetchEvents = async () => {
@@ -38,202 +149,301 @@ export default function CalendarPage() {
                     const data = await response.json();
                     setCommunityEvents(data.events || []);
                 }
-            } catch (error) {
-                console.error("Error fetching community events:", error);
+            } catch (fetchError) {
+                console.error("Error fetching community events:", fetchError);
             }
         };
         fetchEvents();
     }, []);
 
-    const filtered = allEvents.filter(e =>
-        (activeCurrency === "All" || e.currency === activeCurrency) &&
-        (activeImpact === "All" || e.impact === activeImpact)
-    );
+    const filtered = useMemo(() => {
+        return events.filter(
+            (event) =>
+                matchesDateFilter(event.ts, activeDateFilter) &&
+                (activeCurrency === "All" || event.currency === activeCurrency) &&
+                (activeImpact === "All" || event.impact === activeImpact)
+        );
+    }, [events, activeCurrency, activeImpact, activeDateFilter]);
+
+    const updatedLabel = updatedAt
+        ? new Date(updatedAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })
+        : null;
+
+    const secondaryFilterCount =
+        (activeImpact !== "All" ? 1 : 0) + (activeCurrency !== "All" ? 1 : 0);
+
+    const filterSummary = [
+        activeImpact !== "All" ? impactLabel(activeImpact) : null,
+        activeCurrency !== "All" ? activeCurrency : null,
+    ]
+        .filter(Boolean)
+        .join(" · ");
 
     return (
-        <div>
+        <div className="calendar-page">
             <PageHead
-                title={view === "economic" ? "Economic Calendar" : "Scheduled Events"}
-                byline={view === "economic" ? "Real-time market events" : "Tradey Market events"}
-                lede={
-                    view === "economic"
-                        ? "Track high-impact releases that move forex & crypto. Filters update the list instantly."
-                        : "Join live sessions, webinars, and community meetups."
-                }
+                title="Calendar"
                 trail={
-                    <div style={{ display: "flex", gap: "0.35rem" }}>
+                    view === "economic" ? (
                         <button
                             type="button"
-                            className={`filter-chip ${view === "economic" ? "is-active" : ""}`}
-                            aria-pressed={view === "economic"}
-                            onClick={() => setView("economic")}
+                            className="calendar-refresh"
+                            onClick={() => loadEconomicCalendar(true)}
+                            disabled={refreshing || loading}
+                            aria-label="Refresh economic calendar"
                         >
-                            <Globe size={12} /> Economic
+                            <RefreshCw size={16} className={refreshing ? "spin" : undefined} />
                         </button>
-                        <button
-                            type="button"
-                            className={`filter-chip ${view === "community" ? "is-active" : ""}`}
-                            aria-pressed={view === "community"}
-                            onClick={() => setView("community")}
-                        >
-                            <Users size={12} /> Community
-                        </button>
-                    </div>
+                    ) : null
                 }
             />
 
+            <div className="calendar-tabs" role="tablist" aria-label="Calendar mode">
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={view === "economic"}
+                    className={`calendar-tab ${view === "economic" ? "is-active" : ""}`}
+                    onClick={() => setView("economic")}
+                >
+                    <Globe size={14} /> Economic
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={view === "community"}
+                    className={`calendar-tab ${view === "community" ? "is-active" : ""}`}
+                    onClick={() => setView("community")}
+                >
+                    <Users size={14} /> Community
+                </button>
+            </div>
+
             {view === "economic" ? (
-                <div className="split" style={{ gridTemplateColumns: "1fr" }}>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBottom: "1rem", justifyContent: "center" }}>
-                        {dateFilters.map(d => (
+                <>
+                    <div className="calendar-filters">
+                        <div className="calendar-filter-bar">
+                            <div className="calendar-date-seg" role="group" aria-label="Date range">
+                                {dateFilters.map((d) => (
+                                    <button
+                                        key={d}
+                                        type="button"
+                                        className={`calendar-date-seg-btn ${activeDateFilter === d ? "is-active" : ""}`}
+                                        aria-pressed={activeDateFilter === d}
+                                        aria-label={d}
+                                        onClick={() => setActiveDateFilter(d)}
+                                    >
+                                        {dateFilterShort[d]}
+                                    </button>
+                                ))}
+                            </div>
+
                             <button
-                                key={d}
                                 type="button"
-                                className={`filter-chip ${activeDateFilter === d ? "is-active" : ""}`}
-                                aria-pressed={activeDateFilter === d}
-                                onClick={() => setActiveDateFilter(d)}
+                                className={`calendar-filter-toggle ${filtersOpen || secondaryFilterCount > 0 ? "is-active" : ""}`}
+                                aria-expanded={filtersOpen}
+                                aria-controls="calendar-filter-panel"
+                                onClick={() => setFiltersOpen((open) => !open)}
                             >
-                                {d}
+                                <SlidersHorizontal size={14} />
+                                <span>{filterSummary || "Filter"}</span>
+                                {secondaryFilterCount > 0 ? (
+                                    <span className="calendar-filter-count">{secondaryFilterCount}</span>
+                                ) : null}
                             </button>
-                        ))}
+
+                            <span className="calendar-status" title={updatedLabel ? `Updated ${updatedLabel}` : undefined}>
+                                {filtered.length}
+                            </span>
+                        </div>
+
+                        {filtersOpen ? (
+                            <div id="calendar-filter-panel" className="calendar-filter-panel">
+                                <div className="calendar-filter-row no-scrollbar" role="group" aria-label="Impact">
+                                    {impacts.map((i) => (
+                                        <button
+                                            key={i}
+                                            type="button"
+                                            className={`filter-chip ${activeImpact === i ? "is-active" : ""}`}
+                                            aria-pressed={activeImpact === i}
+                                            onClick={() => setActiveImpact(i)}
+                                        >
+                                            {i === "high" ? "High" : i === "medium" ? "Med" : i === "low" ? "Low" : "All"}
+                                        </button>
+                                    ))}
+                                </div>
+
+                                <div className="calendar-filter-row no-scrollbar" role="group" aria-label="Currency">
+                                    {currencies.map((c) => (
+                                        <button
+                                            key={c}
+                                            type="button"
+                                            className={`filter-chip ${activeCurrency === c ? "is-active" : ""}`}
+                                            aria-pressed={activeCurrency === c}
+                                            onClick={() => setActiveCurrency(c)}
+                                        >
+                                            {c !== "All" && <span aria-hidden>{flagMap[c]}</span>} {c}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        ) : null}
                     </div>
 
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.75rem", justifyContent: "center" }}>
-                        {impacts.map(i => (
+                    {loading ? (
+                        <div className="card status" style={{ textAlign: "center" }}>
+                            Loading…
+                        </div>
+                    ) : error ? (
+                        <div className="card status calendar-empty">
+                            <span>{error}</span>
                             <button
-                                key={i}
                                 type="button"
-                                className={`filter-chip ${activeImpact === i ? "is-active" : ""}`}
-                                aria-pressed={activeImpact === i}
-                                onClick={() => setActiveImpact(i)}
+                                className="btn secondary"
+                                style={{ width: "auto", margin: "0 auto" }}
+                                onClick={() => loadEconomicCalendar(true)}
                             >
-                                {i === "high" ? "High" : i === "medium" ? "Medium" : i === "low" ? "Low" : "All impact"}
+                                Try again
                             </button>
-                        ))}
-                    </div>
-
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBottom: "1.5rem", justifyContent: "center" }}>
-                        {currencies.map(c => (
-                            <button
-                                key={c}
-                                type="button"
-                                className={`filter-chip ${activeCurrency === c ? "is-active" : ""}`}
-                                aria-pressed={activeCurrency === c}
-                                onClick={() => setActiveCurrency(c)}
-                            >
-                                {c !== "All" && flagMap[c]} {c}
-                            </button>
-                        ))}
-                    </div>
-
-                    <ul className="choice-list">
-                        {filtered.map((ev) => (
-                            <li key={ev.id}>
-                                <div className="choice-card" style={{ cursor: "default" }}>
-                                    <div className="choice-copy">
-                                        <strong>{ev.event}</strong>
-                                        <span className="choice-meta">
-                                            {ev.time} · {flagMap[ev.currency] || "🌍"} {ev.currency} · {ev.impact} impact
-                                        </span>
-                                        <span className="choice-meta" style={{ marginTop: "0.35rem", textTransform: "none", letterSpacing: 0 }}>
-                                            Forecast {ev.forecast} · Previous {ev.previous}
-                                            {ev.actual ? ` · Actual ${ev.actual}` : ""}
+                        </div>
+                    ) : filtered.length === 0 ? (
+                        <div className="card status" style={{ textAlign: "center" }}>
+                            No events for this filter.
+                        </div>
+                    ) : (
+                        <ul className="choice-list calendar-event-list">
+                            {filtered.map((ev) => (
+                                <li key={ev.id}>
+                                    <div className="calendar-event" title={`${ev.impact} impact`}>
+                                        <div className="calendar-event-time">
+                                            <span className="calendar-event-clock">{formatEventClock(ev.time, ev.ts)}</span>
+                                            <span className="calendar-event-day">{formatEventDay(ev.time, ev.ts)}</span>
+                                        </div>
+                                        <div className="calendar-event-main">
+                                            <strong className="calendar-event-title">{ev.title}</strong>
+                                            <span className="calendar-event-meta">
+                                                {flagMap[ev.currency] || "🌍"} {ev.currency}
+                                            </span>
+                                        </div>
+                                        <div className="calendar-event-stats">
+                                            <div>
+                                                <span className="calendar-stat-label">Fcst</span>
+                                                <span className="calendar-stat-value">{ev.forecast || "—"}</span>
+                                            </div>
+                                            <div>
+                                                <span className="calendar-stat-label">Prev</span>
+                                                <span className="calendar-stat-value">{ev.previous || "—"}</span>
+                                            </div>
+                                            {ev.actual ? (
+                                                <div>
+                                                    <span className="calendar-stat-label">Act</span>
+                                                    <span className="calendar-stat-value">{ev.actual}</span>
+                                                </div>
+                                            ) : null}
+                                        </div>
+                                        <span className={impactBadgeClass(ev.impact)} title={`${ev.impact} impact`}>
+                                            {impactLabel(ev.impact)}
                                         </span>
                                     </div>
-                                    <span
-                                        className="choice-trail"
-                                        style={{ color: impactDot[ev.impact] }}
-                                        title={ev.impact}
-                                    >
-                                        ●
-                                    </span>
-                                </div>
-                            </li>
-                        ))}
-                    </ul>
-
-                    <div className="card" style={{ marginTop: "1.5rem" }}>
-                        <p className="kicker" style={{ marginBottom: "0.75rem" }}>How to read impact</p>
-                        <div style={{ display: "grid", gap: "0.75rem", textAlign: "left" }}>
-                            <p className="lede" style={{ fontSize: "0.95rem" }}>
-                                <span className="impact-high">High</span> — NFP, CPI, central banks. Expect volatility.
-                            </p>
-                            <p className="lede" style={{ fontSize: "0.95rem" }}>
-                                <span className="impact-medium">Medium</span> — Notable data; watch for moderate moves.
-                            </p>
-                            <p className="lede" style={{ fontSize: "0.95rem" }}>
-                                <span className="impact-low">Low</span> — Usually limited reaction; safer around the print.
-                            </p>
-                        </div>
-                    </div>
-                </div>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </>
             ) : (
-                <div className="split">
-                    <div style={{ display: "grid", gap: "1rem" }}>
-                        <div className="card">
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem" }}>
-                                <h3 className="font-display" style={{ fontSize: "1.15rem", margin: 0 }}>May 2026</h3>
-                                <div style={{ display: "flex", gap: "0.35rem" }}>
-                                    <button type="button" className="btn ghost" style={{ minHeight: 36, minWidth: 36, padding: "0.25rem 0.6rem", width: "auto" }}>←</button>
-                                    <button type="button" className="btn ghost" style={{ minHeight: 36, minWidth: 36, padding: "0.25rem 0.6rem", width: "auto" }}>→</button>
-                                </div>
-                            </div>
-                            <div className="choice-meta" style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: "0.25rem", textAlign: "center", marginBottom: "0.5rem" }}>
-                                {"SMTWTFS".split("").map((d, i) => <div key={i}>{d}</div>)}
-                            </div>
-                            <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: "0.25rem", textAlign: "center" }}>
-                                {Array.from({ length: 31 }).map((_, i) => {
-                                    const day = i + 1;
-                                    const hasEvent = communityEvents.some(e => e.date?.endsWith(`-${day < 10 ? "0" + day : day}`));
-                                    return (
-                                        <div
-                                            key={i}
-                                            className={hasEvent ? "badge badge-chalk" : ""}
-                                            style={{
-                                                padding: "0.4rem 0",
-                                                borderRadius: "0.65rem",
-                                                fontWeight: hasEvent ? 700 : 500,
-                                                color: hasEvent ? undefined : "var(--muted)",
-                                            }}
-                                        >
-                                            {day}
-                                        </div>
-                                    );
-                                })}
+                <div className="split calendar-community">
+                    <div className="card">
+                        <div className="calendar-month-head">
+                            <h3 className="font-display calendar-month-title">May 2026</h3>
+                            <div className="calendar-month-nav">
+                                <button
+                                    type="button"
+                                    className="btn ghost"
+                                    style={{ minHeight: 36, minWidth: 36, padding: "0.25rem 0.6rem", width: "auto" }}
+                                    aria-label="Previous month"
+                                >
+                                    ←
+                                </button>
+                                <button
+                                    type="button"
+                                    className="btn ghost"
+                                    style={{ minHeight: 36, minWidth: 36, padding: "0.25rem 0.6rem", width: "auto" }}
+                                    aria-label="Next month"
+                                >
+                                    →
+                                </button>
                             </div>
                         </div>
-
-                        <div className="card">
-                            <p className="kicker" style={{ display: "flex", alignItems: "center", gap: "0.4rem", marginBottom: "0.5rem" }}>
-                                <Info size={14} /> About events
-                            </p>
-                            <p className="lede" style={{ fontSize: "0.95rem" }}>
-                                Community events are scheduled by the Tradey Market team. Registered users get a reminder 15 minutes before start.
-                            </p>
+                        <div className="calendar-weekday-row choice-meta">
+                            {"SMTWTFS".split("").map((d, i) => (
+                                <div key={i}>{d}</div>
+                            ))}
+                        </div>
+                        <div className="calendar-day-grid">
+                            {Array.from({ length: 31 }).map((_, i) => {
+                                const day = i + 1;
+                                const hasEvent = communityEvents.some((e) =>
+                                    e.date?.endsWith(`-${day < 10 ? "0" + day : day}`)
+                                );
+                                return (
+                                    <div
+                                        key={i}
+                                        className={hasEvent ? "badge badge-chalk calendar-day" : "calendar-day"}
+                                        style={{
+                                            color: hasEvent ? undefined : "var(--muted)",
+                                            fontWeight: hasEvent ? 700 : 500,
+                                        }}
+                                    >
+                                        {day}
+                                    </div>
+                                );
+                            })}
                         </div>
                     </div>
 
                     <ul className="choice-list">
                         {communityEvents.length === 0 ? (
-                            <li className="card status" style={{ textAlign: "center" }}>No community events scheduled yet.</li>
+                            <li className="card status" style={{ textAlign: "center" }}>
+                                No community events scheduled yet.
+                            </li>
                         ) : (
                             communityEvents.map((event) => (
                                 <li key={event.id}>
-                                    <div className="choice-card" style={{ gridTemplateColumns: "1fr", alignItems: "stretch", gap: "0.85rem" }}>
+                                    <div className="choice-card calendar-community-card">
                                         <div className="choice-copy">
-                                            <span className="choice-meta" style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                                                <span className={`badge ${event.impact === "high" ? "badge-pencil" : event.impact === "medium" ? "badge-mark" : "badge-chalk"}`}>
+                                            <span className="choice-meta calendar-community-meta">
+                                                <span
+                                                    className={`badge ${
+                                                        event.impact === "high"
+                                                            ? "badge-pencil"
+                                                            : event.impact === "medium"
+                                                              ? "badge-mark"
+                                                              : "badge-chalk"
+                                                    }`}
+                                                >
                                                     {event.type}
                                                 </span>
                                                 <Clock size={12} /> {event.time}
                                             </span>
-                                            <strong style={{ fontSize: "1.1rem" }}>{event.title}</strong>
-                                            <span className="lede" style={{ fontSize: "0.95rem" }}>{event.description}</span>
+                                            <strong style={{ fontSize: "1.05rem" }}>{event.title}</strong>
+                                            {event.description ? (
+                                                <span className="lede" style={{ fontSize: "0.9rem" }}>
+                                                    {event.description}
+                                                </span>
+                                            ) : null}
                                             <span className="choice-meta">
-                                                {event.date ? new Date(event.date).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : ""}
+                                                {event.date
+                                                    ? new Date(event.date).toLocaleDateString("en-US", {
+                                                          month: "long",
+                                                          day: "numeric",
+                                                          year: "numeric",
+                                                      })
+                                                    : ""}
                                             </span>
                                         </div>
-                                        <button type="button" className="btn secondary">Add to Calendar</button>
+                                        <button type="button" className="btn secondary">
+                                            Add to Calendar
+                                        </button>
                                     </div>
                                 </li>
                             ))

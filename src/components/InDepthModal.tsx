@@ -50,7 +50,7 @@ export const InDepthModal: React.FC<InDepthModalProps> = ({ isOpen, onClose, tit
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         onClick={onClose}
-                        className="absolute inset-0 bg-[color-mix(in_srgb,var(--ink)_45%,transparent)] backdrop-blur-sm"
+                        className="absolute inset-0 bg-[color-mix(in_srgb,var(--ink)_55%,transparent)]"
                     />
 
                     {/* Modal Content */}
